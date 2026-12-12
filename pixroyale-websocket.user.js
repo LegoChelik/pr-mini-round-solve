@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PixRoyale WebSocket Console
 // @namespace    local.pixroyale
-// @version      1.3.1
+// @version      1.3.2
 // @description  Log PixRoyale WebSocket messages and submit matching mini_captcha_round answers.
 // @match        https://pr.pixroyale.fun/*
 // @run-at       document-start
@@ -165,14 +165,25 @@
     writeLog(new Date().toISOString(), '[PixRoyale WS #' + id + ']', direction, data);
   }
 
-  OriginalWebSocket.prototype.send = new Proxy(OriginalWebSocket.prototype.send, {
-    apply(send, socket, args) {
-      const result = Reflect.apply(send, socket, args);
-      const connection = connections.get(socket);
-      //if (connection) log(connection.id, 'Out:', args[0]);
-      return result;
+OriginalWebSocket.prototype.send = new Proxy(OriginalWebSocket.prototype.send, {
+  apply(send, socket, args) {
+    const connection = connections.get(socket);
+    if (connection && typeof args[0] === 'string') {
+      let message;
+      try {
+        message = JSON.parse(args[0]);
+      } catch {}
+      if (message?.type === 'auth') {
+          message.deviceToken = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(36)))).replaceAll('+', '-').replaceAll('/', '_');
+          message.fingerprint = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(64)))).replaceAll('+', '-').replaceAll('/', '_');
+          message.hardwareFp = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(64)))).replaceAll('+', '-').replaceAll('/', '_');
+          return Reflect.apply(send, socket, [JSON.stringify(message)]);
+      }
     }
-  });
+
+    return Reflect.apply(send, socket, args);
+  }
+});
 
   window.WebSocket = new Proxy(OriginalWebSocket, {
     construct(target, args, newTarget) {
